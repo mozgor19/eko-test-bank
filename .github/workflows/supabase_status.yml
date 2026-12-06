@@ -1,0 +1,27 @@
+name: Supabase aylık durum kontrolü
+
+on:
+  schedule:
+    # Her ayın 1. günü 09:23 (Türkiye saati / UTC+3).
+    - cron: '23 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Durum kontrolü testleri
+        run: python -m unittest discover -s tests -p test_supabase_status.py
+      - name: Supabase proje durumunu denetle
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python scripts/check_supabase.py

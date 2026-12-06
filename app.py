@@ -136,9 +136,18 @@ st.markdown("""
 st.markdown("""<meta name="apple-mobile-web-app-capable" content="yes"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">""", unsafe_allow_html=True)
 
 # -----------------------------------------------------------------------------
-# FİNAL SINAVI DUYURUSU
+# SINAV DUYURULARI (resmi İTÜ duyurularından haftalık güncellenir)
 # -----------------------------------------------------------------------------
-st.markdown("""
+exam_announcements = import_local_module("utils.exam_announcements")
+try:
+    exams = exam_announcements.upcoming_exams(exam_announcements.load_records())
+except (OSError, ValueError, TypeError, KeyError):
+    exams = []
+
+for exam in exams:
+    title_tr, title_en, mode_tr, mode_en, date_tr, date_en = exam_announcements.format_exam(exam)
+    announcement_url = html_lib.escape(exam["url"], quote=True)
+    st.markdown(f"""
 <div style="
     border-left: 4px solid #FF4B4B;
     background-color: rgba(255, 75, 75, 0.08);
@@ -148,18 +157,18 @@ st.markdown("""
     line-height: 1.6;
 ">
     <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 4px;">
-        📅 EKO201E Final Sınavı
+        📅 EKO201E {title_tr}
     </div>
     <div>
-        🇹🇷 EKO201E Final sınavı (yüz yüze) <b>13 Ağustos 2026, 09:00</b>'da yapılacaktır.
+        🇹🇷 EKO201E {title_tr.lower()}{mode_tr} <b>{date_tr}</b> tarihinde yapılacaktır.
         Hazırlığınızda kolaylıklar, sınavda başarılar dileriz. 🎓
     </div>
     <div style="margin-top: 6px;">
-        🇬🇧 EKO201E Final (Face-to-face) will be held on <b>13 August 2026, 09:00</b>.
+        🇬🇧 EKO201E {title_en}{mode_en} will be held on <b>{date_en}</b>.
         Good luck with your preparation and the exam. 🎓
     </div>
     <div style="margin-top: 8px; font-size: 0.9rem;">
-        🔗 <a href="https://econ.itu.edu.tr/haberdetay/2026/07/29/eko201e-final-classes-and-chapters-2026-summer"
+        🔗 <a href="{announcement_url}"
               target="_blank" rel="noopener noreferrer" style="color: #FF4B4B;">Resmi duyuru / Official announcement</a>
     </div>
 </div>
