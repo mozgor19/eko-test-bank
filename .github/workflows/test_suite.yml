@@ -13,13 +13,12 @@ jobs:
 
     steps:
     # 1. GitHub'daki kodlarını sanal makineye çek
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
-    # 2. Python 3.9 kurulumu yap
-    - name: Set up Python 3.9
-      uses: actions/setup-python@v3
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
       with:
-        python-version: "3.9"
+        python-version: "3.11"
 
     # 3. Kütüphaneleri yükle (requirements.txt)
     - name: Install dependencies
