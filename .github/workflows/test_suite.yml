@@ -1,18 +1,31 @@
 name: Güvenlik ve Fonksiyon Testleri
 
-# Ne zaman çalışsın? (Her push işleminde)
 on:
   push:
     branches: [ "main", "master" ]
   pull_request:
     branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest  # Linux makinede çalıştır
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eko_ci
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: eko_testbank_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U eko_ci -d eko_testbank_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
-    # 1. GitHub'daki kodlarını sanal makineye çek
     - uses: actions/checkout@v4
 
     - name: Set up Python 3.11
@@ -20,18 +33,15 @@ jobs:
       with:
         python-version: "3.11"
 
-    # 3. Kütüphaneleri yükle (requirements.txt)
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
 
-    # 4. Testleri Çalıştır
-    # Not: Test ortamı için sahte çevre değişkenleri tanımlıyoruz
     - name: Testleri Çalıştır
       env:
+        TEST_DATABASE_URL: postgresql://eko_ci:ci-test-password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/eko_testbank_ci
         ADMIN_PASSWORD: "TestPassword123"
         EMAIL_SENDER: "test@domain.com"
         EMAIL_PASSWORD: "dummy_password"
-      run: |
-        python tests/run_all.py
+      run: python tests/run_all.py

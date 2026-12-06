@@ -1,21 +1,28 @@
+"""Run every test against the isolated CI database; failures fail the workflow."""
+import os
+import sys
 import unittest
-import test_functional
-import test_security
+from pathlib import Path
 
-# Testleri yükle
-loader = unittest.TestLoader()
-suite = unittest.TestSuite()
+from postgres_fixture import test_database_config
 
-suite.addTests(loader.loadTestsFromModule(test_functional))
-suite.addTests(loader.loadTestsFromModule(test_security))
 
-# Çalıştır
-runner = unittest.TextTestRunner(verbosity=2)
-print("🔍 OTOMATİK TESTLER BAŞLATILIYOR...\n" + "="*40)
-result = runner.run(suite)
+def main():
+    try:
+        test_database_config()
+    except ValueError as exc:
+        print(f"Test configuration error: {exc}", file=sys.stderr)
+        return 1
 
-print("="*40)
-if result.wasSuccessful():
-    print("✅ TÜM TESTLER BAŞARILI! Sistem Güvenli ve Çalışıyor.")
-else:
-    print(f"❌ BAZI TESTLER BAŞARISIZ OLDU! ({len(result.failures)} Hata, {len(result.errors)} Sorun)")
+    # Set before discovery imports db_manager; never read production credentials.
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root))
+    suite = unittest.defaultTestLoader.discover(str(root / "tests"), pattern="test_*.py")
+    print("🔍 OTOMATİK TESTLER BAŞLATILIYOR...", flush=True)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,68 +1,54 @@
 import unittest
-import os
-import sys
+from pathlib import Path
 
-# Ana dizini yola ekle
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from streamlit.testing.v1 import AppTest
 
-import utils.db_manager as db
+from postgres_fixture import PostgreSQLTestCase
+from utils import db_manager as db
 
-class TestSecurity(unittest.TestCase):
 
-    def setUp(self):
-        self.test_db_path = os.path.join("tests", "test_sec_db.db")
-        db.DB_PATH = self.test_db_path
-        db.init_db()
-
-    def tearDown(self):
-        if os.path.exists(self.test_db_path):
-            os.remove(self.test_db_path)
-
+class TestSecurity(PostgreSQLTestCase):
     def test_sql_injection_login(self):
-        """TEST 1: SQL Injection ile giriş yapmayı dene."""
-        # Hacker ' OR '1'='1 yazarak şifresiz girmeyi dener
-        payload = "' OR '1'='1"
-        role = db.login_user("admin", payload)
-        
-        # Sonuç None olmalı (Girememeli)
-        self.assertIsNone(role, "GÜVENLİK AÇIĞI: SQL Injection ile giriş yapıldı!")
+        """SQL injection ile şifre kontrolü atlanamamalı."""
+        self.assertEqual(db.login_user("ci_admin", "AdminPassword123"), "admin")
+        self.assertIsNone(db.login_user("ci_admin", "' OR '1'='1"))
+        self.assertEqual(db.login_user("ci_admin", "AdminPassword123"), "admin")
 
     def test_sql_injection_bypass_user(self):
-        """TEST 2: Yorum satırı (--) ile şifre kontrolünü atlatmayı dene."""
-        # Önce geçerli bir kullanıcı oluşturalım
-        db.add_user("kurban", "kurban@mail.com", "gucluSifre123")
-        
-        # 'kurban' --  diyerek şifreyi bypass etmeye çalışır
-        payload_user = "kurban' --"
-        role = db.login_user(payload_user, "rastgele")
-        
-        self.assertIsNone(role, "GÜVENLİK AÇIĞI: '--' operatörü ile şifre atlatıldı!")
+        """Yorum satırı (--) ile şifre kontrolü atlanamamalı."""
+        self.assertEqual(db.add_user("kurban", "kurban@mail.com", "gucluSifre123"), "success")
+        self.assertEqual(db.login_user("kurban", "gucluSifre123"), "user")
+        self.assertIsNone(db.login_user("kurban' --", "rastgele"))
 
     def test_xss_protection_register(self):
-        """TEST 3: XSS (Script Gömme) Koruması."""
-        # Kullanıcı adına script kodu yazıyoruz
+        """Kullanıcı adı ham HTML etkinleştirilmeden gösterilmeli."""
         malicious_user = "<script>alert('HACKED')</script>"
-        db.add_user(malicious_user, "xss@mail.com", "password123")
-        
-        # Veritabanına nasıl kaydolduğunu kontrol edelim
-        # Doğrudan DB bağlantısı ile ham veriyi çekiyoruz
-        import sqlite3
-        conn = sqlite3.connect(self.test_db_path)
-        c = conn.cursor()
-        c.execute("SELECT username FROM users WHERE email='xss@mail.com'")
-        stored_name = c.fetchone()[0]
-        conn.close()
+        self.assertEqual(db.add_user(malicious_user, "xss@mail.com", "password123"), "success")
+        # Data storage and safe display are separate concerns.
+        with db.db_cursor() as cursor:
+            cursor.execute("SELECT username FROM users WHERE email = %s", ("xss@mail.com",))
+            self.assertEqual(cursor.fetchone()[0], malicious_user)
 
-        # Beklenti: < ve > işaretlerinin &lt; ve &gt; olarak değiştirilmiş olması (Sanitization)
-        self.assertNotEqual(stored_name, malicious_user, "GÜVENLİK AÇIĞI: XSS kodu temizlenmeden kaydedildi!")
-        self.assertIn("&lt;script&gt;", stored_name, "XSS koruması (html escape) çalışmıyor.")
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run(timeout=30)
+        self.assertFalse(app.exception)
+        app.text_input(key="l_u").set_value(malicious_user)
+        app.text_input(key="l_p").set_value("password123")
+        next(button for button in app.sidebar.button if button.label == "Giriş Yap").click()
+        app.run(timeout=30)
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["username"], malicious_user)
+        # Streamlit's success alert renders Markdown without unsafe HTML.
+        self.assertTrue(any(malicious_user in item.value for item in app.sidebar.success))
+        for item in app.get("markdown"):
+            if item.proto.allow_html:
+                self.assertNotIn(malicious_user, item.value)
 
     def test_weak_password_policy(self):
-        """TEST 4: Zayıf şifre politikası."""
-        # 3 karakterli şifre ile kayıt olmayı dene
+        """Çok kısa şifreler kabul edilmemeli."""
         result = db.add_user("zayifuser", "zayif@mail.com", "123")
-        
-        self.assertEqual(result, "pass_len_error", "GÜVENLİK ZAFİYETİ: Çok kısa şifre kabul edildi!")
+        self.assertEqual(result, "pass_len_error")
+        self.assertNotIn("zayifuser", db.get_all_users())
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()
