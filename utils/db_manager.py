@@ -1,11 +1,36 @@
 import psycopg2
 from psycopg2 import pool
 import hashlib
+import logging
 import os
 import streamlit as st
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
+
+logger = logging.getLogger(__name__)
+
+
+class _DatabaseUnavailable(RuntimeError):
+    pass
+
+
+def _log_database_error(operation, exc):
+    # Do not log the DSN, credentials or SQL parameters. Keep useful categories
+    # for administrators without forwarding driver messages to the browser.
+    message = str(exc).lower()
+    if "enotfound" in message or "tenant/user" in message or "tenant or user not found" in message:
+        reason = "tenant/user not found (check the project reference and pooler host)"
+    elif "password authentication failed" in message:
+        reason = "authentication failed"
+    elif "timeout" in message or "timed out" in message:
+        reason = "connection timed out"
+    elif "connection refused" in message:
+        reason = "connection refused"
+    else:
+        reason = "database operation failed"
+    logger.error("PostgreSQL %s: %s (%s; SQLSTATE=%s)",
+                 operation, reason, type(exc).__name__, getattr(exc, "pgcode", None) or "unknown")
 
 # Veritabanı URL'sini al (.env veya Secrets)
 def load_database_url():
@@ -35,7 +60,7 @@ def _get_connection_pool(database_url):
 def get_connection():
     """PostgreSQL veritabanına güvenli bağlantı açar."""
     if not DATABASE_URL:
-        st.error("Veritabanı bağlantı adresi (DATABASE_URL) bulunamadı!")
+        logger.error("DATABASE_URL is not configured.")
         return None
     try:
         db_pool = _get_connection_pool(DATABASE_URL)
@@ -45,7 +70,7 @@ def get_connection():
             conn = db_pool.getconn()
         return conn
     except Exception as e:
-        st.error(f"Veritabanı Bağlantı Hatası: {e}")
+        _log_database_error("connection", e)
         return None
 
 def release_connection(conn):
@@ -79,7 +104,8 @@ def db_cursor(commit=False):
 def _init_db_once(database_url):
     with db_cursor(commit=True) as c:
         if not c:
-            return False
+            # Streamlit must not cache a failed initialization forever.
+            raise _DatabaseUnavailable()
         # Kullanıcılar Tablosu
         c.execute('''
             CREATE TABLE IF NOT EXISTS users (
@@ -107,12 +133,14 @@ def _init_db_once(database_url):
 def init_db():
     """Tabloları oluşturur (Eğer yoksa)."""
     if not DATABASE_URL:
-        st.error("Veritabanı bağlantı adresi (DATABASE_URL) bulunamadı!")
+        logger.error("DATABASE_URL is not configured.")
         return False
     try:
         return _init_db_once(DATABASE_URL)
+    except _DatabaseUnavailable:
+        return False
     except Exception as e:
-        st.error(f"Veritabanı hazırlama hatası: {e}")
+        _log_database_error("initialization", e)
         return False
 
 # --- GÜVENLİK (HASHING) ---
@@ -156,7 +184,8 @@ def add_user(username, email, password):
                       (username, email, hashed_pw, role))
         return "success"
     except Exception as e:
-        return str(e)
+        _log_database_error("registration", e)
+        return "db_error"
 
 def login_user(username, password):
     try:

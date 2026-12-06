@@ -5,3 +5,6 @@ primaryColor = "#FF4B4B"
 [server]
 enableCORS = false
 enableXsrfProtection = false
+
+[client]
+showErrorDetails = "none"

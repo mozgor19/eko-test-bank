@@ -1,9 +1,12 @@
 import smtplib
+import logging
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr  # <--- BU EKSİKTİ, EKLENDİ
 import os
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 def send_reset_code(to_email, code):
     """Kullanıcıya 6 haneli doğrulama kodunu mail atar."""
@@ -45,7 +48,8 @@ def send_reset_code(to_email, code):
         server.quit()
         return True, "Kod gönderildi"
     except Exception as e:
-        return False, str(e)
+        logger.error("Password reset email failed (%s).", type(e).__name__)
+        return False, "Doğrulama kodu gönderilemiyor."
 
 def get_mail_creds():
     """Mail bilgilerini .env veya secrets'tan çeker."""

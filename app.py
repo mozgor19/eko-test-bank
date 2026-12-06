@@ -58,7 +58,7 @@ send_admin_notification = email_helper.send_admin_notification
 # -----------------------------------------------------------------------------
 st.set_page_config(page_title="ekoTestBank", page_icon="🎓", layout="wide")
 st.markdown("<div id='en-tepe'></div>", unsafe_allow_html=True)
-init_db()
+db_ready = init_db()
 
 DATA_DIR = os.path.join(BASE_DIR, "data", "questions")
 SLIDES_DIR = os.path.join(BASE_DIR, "data", "slides")
@@ -397,6 +397,8 @@ with st.sidebar:
     st.link_button("🔗 İTÜ EKO201E Ders Sayfası", "https://econ.itu.edu.tr/egitim/lisans/havuz-dersi-eko201e", use_container_width=True)
     
     st.write("---")
+    if not db_ready:
+        st.info("Hesap işlemleri ve hata takibi geçici olarak kullanılamıyor. Testlere misafir olarak devam edebilirsiniz.")
     
     if st.session_state.username:
         st.success(f"👤 **{st.session_state.username}**")
@@ -413,7 +415,7 @@ with st.sidebar:
                 if users_list:
                     selected_u = st.selectbox("Kullanıcı:", users_list)
                     new_p = st.text_input("Yeni Şifre:", type="password")
-                    if st.button("Güncelle"):
+                    if st.button("Güncelle", disabled=not db_ready):
                         if new_p:
                             admin_reset_password(selected_u, new_p)
                             st.success("Güncellendi!")
@@ -436,7 +438,7 @@ with st.sidebar:
         with tab1:
             l_user = st.text_input("Kullanıcı Adı", key="l_u")
             l_pass = st.text_input("Şifre", type="password", key="l_p")
-            if st.button("Giriş Yap", use_container_width=True):
+            if st.button("Giriş Yap", use_container_width=True, disabled=not db_ready):
                 role = login_user(l_user, l_pass)
                 if role:
                     st.session_state.username = l_user
@@ -450,7 +452,7 @@ with st.sidebar:
             r_user = st.text_input("Kullanıcı Adı", key="r_u")
             r_mail = st.text_input("E-Posta", key="r_m")
             r_pass = st.text_input("Şifre (Min 6)", type="password", key="r_p")
-            if st.button("Kayıt Ol", use_container_width=True):
+            if st.button("Kayıt Ol", use_container_width=True, disabled=not db_ready):
                 if r_user and r_mail and r_pass:
                     res = add_user(r_user, r_mail, r_pass)
                     if res == "success": st.success("Kayıt Başarılı!")
@@ -462,7 +464,7 @@ with st.sidebar:
         with tab3:
             if st.session_state.reset_stage == 0:
                 f_mail = st.text_input("Kayıtlı E-Posta:", key="f_m")
-                if st.button("Kod Gönder", use_container_width=True):
+                if st.button("Kod Gönder", use_container_width=True, disabled=not db_ready):
                     code = set_reset_code(f_mail)
                     if code:
                         sent, msg = send_reset_code(f_mail, code)
@@ -471,7 +473,7 @@ with st.sidebar:
                             st.session_state.reset_stage = 1
                             st.success("Kod gönderildi!")
                             st.rerun()
-                        else: st.error(f"Hata: {msg}")
+                        else: st.error("Doğrulama kodu şu anda gönderilemiyor. Lütfen daha sonra tekrar deneyin.")
                     else: st.error("Mail bulunamadı.")
             elif st.session_state.reset_stage == 1:
                 st.info(f"Kod gönderildi: {st.session_state.reset_email}")
@@ -483,7 +485,7 @@ with st.sidebar:
                     else: st.error("Hatalı kod.")
             elif st.session_state.reset_stage == 2:
                 new_pass = st.text_input("Yeni Şifre:", type="password", key="n_p")
-                if st.button("Değiştir", use_container_width=True):
+                if st.button("Değiştir", use_container_width=True, disabled=not db_ready):
                     if len(new_pass) >= 6:
                         reset_password_with_code(st.session_state.reset_email, new_pass)
                         st.success("Şifre değişti!")
@@ -588,6 +590,9 @@ if menu == "📝 Quiz Çöz":
 # -----------------------------------------------------------------------------
 elif menu == "❌ Hatalarım":
     st.header(menu)
+    if not db_ready:
+        st.info("Hata takibi geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.")
+        st.stop()
     if not st.session_state.username:
         st.warning("🔒 Lütfen giriş yapın.")
         st.stop()
