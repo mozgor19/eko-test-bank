@@ -1,4 +1,13 @@
 {
-  "last_successful_check": "2026-12-15",
-  "exams": []
+  "last_successful_check": "2026-12-21",
+  "exams": [
+    {
+      "kind": "makeup",
+      "term": "2026 fall",
+      "starts_at": "2026-12-30T19:00:00+03:00",
+      "mode": "",
+      "url": "https://econ.itu.edu.tr/haber-detay/2026/12/18/eko201e-midterm-make-up-date-and-class-2026-fall",
+      "published": "2026-12-18"
+    }
+  ]
 }
